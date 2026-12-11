@@ -1272,21 +1272,29 @@ function rpZoom(C, V, t) {
   const on = !!RP.zoom && can;
   const mv = C.f.map && C.f.map.view; let tx = mv ? mv.cx : 0, ty = mv ? mv.cy : 0, z = mv ? V.R / mv.r : 1;
   if (on) {
+    // frame everyone still alive plus the bosses: centred on them, zoomed out just enough that nobody is cut off
     const xs = [], ys = []; const { f } = C;
-    for (let a = 0; a < f.N - f.nb; a++) {
-      const ds = C.byName.get(f.A[a]) || []; let dead = false;
-      for (let k = 0; k < ds.length; k++) if (ds[k].t <= t && !(k < ds.length - 1 && t > ds[k].t + 5)) dead = true;
-      if (dead) continue;
+    for (let a = 0; a < f.N; a++) {
+      if (a < f.N - f.nb) {
+        const ds = C.byName.get(f.A[a]) || []; let dead = false;
+        for (let k = 0; k < ds.length; k++) if (ds[k].t <= t && !(k < ds.length - 1 && t > ds[k].t + 5)) dead = true;
+        if (dead) continue;
+      }
       const q = rpPos(f, a, t); if (q) { xs.push(q[0]); ys.push(q[1]); }
     }
-    if (xs.length) { xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); tx = xs[xs.length >> 1]; ty = ys[ys.length >> 1]; } else { tx = V.Z.cx; ty = V.Z.cy; }
-    z = V.R / fv;
+    if (xs.length) {
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      tx = (x0 + x1) / 2; ty = (y0 + y1) / 2;
+      const half = Math.max(x1 - x0, y1 - y0) / 2 + 10;                // 10 yd of room around the outermost dot (labels, the event banner)
+      z = V.R / Math.max(fv, Math.min(mv ? mv.r : V.R, half));
+    } else { tx = V.Z.cx; ty = V.Z.cy; z = V.Z.z; }
   }
-  const snap = !RP.playing || V.Z.z !== z || Math.hypot(tx - V.Z.cx, ty - V.Z.cy) > 25;
+  const was = RP.zoomOn; RP.zoomOn = on;
+  const snap = !RP.playing || was !== on || !V.arenaDrawn || Math.hypot(tx - V.Z.cx, ty - V.Z.cy) > 25;
   const k = snap ? 1 : 0.12;
-  const nx = V.Z.cx + (tx - V.Z.cx) * k, ny = V.Z.cy + (ty - V.Z.cy) * k;
-  const moved = V.Z.z !== z || Math.abs(nx - V.Z.cx) > 0.01 || Math.abs(ny - V.Z.cy) > 0.01 || !V.arenaDrawn;
-  V.Z.z = z; V.Z.cx = nx; V.Z.cy = ny;
+  const nx = V.Z.cx + (tx - V.Z.cx) * k, ny = V.Z.cy + (ty - V.Z.cy) * k, nz = V.Z.z + (z - V.Z.z) * k;
+  const moved = Math.abs(nz - V.Z.z) > 0.0005 || Math.abs(nx - V.Z.cx) > 0.01 || Math.abs(ny - V.Z.cy) > 0.01 || !V.arenaDrawn;
+  V.Z.z = nz; V.Z.cx = nx; V.Z.cy = ny;
   if (moved) { V.drawArena(); V.arenaDrawn = true; }
 }
 
